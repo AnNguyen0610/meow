@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cute Cat Drawing</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #f5f2eb;
+      color: #2b2d42;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      gap: 14px;
+      padding: 18px;
+    }
+    .card {
+      background: #fffdf9;
+      border: 1px solid #e6dfd3;
+      border-radius: 20px;
+      padding: 16px;
+      box-shadow: 0 16px 40px rgba(43, 45, 66, 0.08);
+      max-width: 780px;
+      width: 100%;
+    }
+    canvas {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 740 / 560;
+      display: block;
+      border-radius: 14px;
+      background: #fdf9f2;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      font-size: 14px;
+    }
+    button, select {
+      background: #fffdf9;
+      color: #2b2d42;
+      border: 1px solid #d5cbb9;
+      border-radius: 10px;
+      padding: 8px 14px;
+      cursor: pointer;
+    }
+    button:hover { background: #f3ede2; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <canvas id="c" width="740" height="560"></canvas>
+  </div>
+  <div class="controls">
+    <button id="replayBtn">Vẽ lại</button>
+    <label>
+      Tốc độ:
+      <select id="speedSel">
+        <option value="0.35">Rất chậm (0.35x)</option>
+        <option value="0.65" selected>Chậm vừa (0.65x)</option>
+        <option value="1.2">Bình thường (1.2x)</option>
+        <option value="2.5">Nhanh (2.5x)</option>
+      </select>
+    </label>
+    <span id="status">Đang vẽ...</span>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+    const replayBtn = document.getElementById("replayBtn");
+    const speedSel = document.getElementById("speedSel");
+    const statusEl = document.getElementById("status");
+
+    const CX = canvas.width / 2;
+    const CY = canvas.height * 0.56;
+    const deg2rad = (d) => (d * Math.PI) / 180;
+
+    // Chia đường cong thành nhiều đoạn nhỏ để vẽ chậm như đang đi bút
+    function sampleCurve(pointsFn, steps = 45) {
+      const pts = [];
+      for (let i = 0; i <= steps; i++) {
+        pts.push(pointsFn(i / steps));
+      }
+      return pts;
+    }
+
+    function buildStrokes() {
+      const strokes = [];
+      const addPath = (pts, opts = {}) => {
+        strokes.push({
+          type: "path",
+          pts,
+          stroke: opts.stroke || "#3a3532",
+          fill: opts.fill || null,
+          width: opts.width || 4,
+          close: !!opts.close
+        });
+      };
+      const addDot = (x, y, r, fill, stroke = null, width = 1.5) => {
+        strokes.push({ type: "circle", x, y, r, fill, stroke, width });
+      };
+      const addText = (text, x, y, color, font) => {
+        strokes.push({ type: "text", text, x, y, color, font });
+      };
+
+      // 1. Đuôi mèo cong mềm
+      const tailPts = sampleCurve((t) => {
+        const angle = t * Math.PI * 1.15;
+        const x = 95 + Math.sin(angle) * 78 + t * 42;
+        const y = 135 - Math.cos(angle) * 58 - t * 35;
+        return [x, y];
+      }, 45);
+      addPath(tailPts, { stroke: "#e5a976", width: 28 });
+      addPath(tailPts, { stroke: "#3a3532", width: 4 });
+
+      // 2. Thân mèo
+      const bodyPts = sampleCurve((t) => {
+        const a = t * Math.PI * 2;
+        return [Math.cos(a) * 86, 98 + Math.sin(a) * 96];
+      }, 64);
+      addPath(bodyPts, { fill: "#f7d9b9", stroke: "#3a3532", width: 4.5, close: true });
+
+      // Yếm trắng trước ngực
+      const bibPts = sampleCurve((t) => {
+        const a = -Math.PI * 0.85 + t * Math.PI * 0.7;
+        return [Math.sin(a) * 44, 118 + Math.cos(a) * 48];
+      }, 28);
+      bibPts.push([0, 74]);
+      addPath(bibPts, { fill: "#fffdf9", stroke: "none", close: true });
+
+      // 3. Hai chân trước nhỏ xinh
+      [-34, 34].forEach((offsetX) => {
+        const paw = sampleCurve((t) => {
+          const a = t * Math.PI * 2;
+          return [offsetX + Math.cos(a) * 24, 178 + Math.sin(a) * 18];
+        }, 28);
+        addPath(paw, { fill: "#f7d9b9", stroke: "#3a3532", width: 4, close: true });
+      });
+
+      // 4. Tai trái & tai phải
+      const leftEar = [[-78, -56], [-108, -148], [-26, -104]];
+      const rightEar = [[78, -56], [108, -148], [26, -104]];
+      addPath(leftEar, { fill: "#f7d9b9", stroke: "#3a3532", width: 4.5, close: true });
+      addPath(rightEar, { fill: "#f7d9b9", stroke: "#3a3532", width: 4.5, close: true });
+
+      // Lòng tai hồng
+      addPath([[-74, -72], [-94, -126], [-42, -98]], { fill: "#f5a9b8", close: true });
+      addPath([[74, -72], [94, -126], [42, -98]], { fill: "#f5a9b8", close: true });
+
+      // 5. Đầu mèo tròn bầu
+      const headPts = sampleCurve((t) => {
+        const a = t * Math.PI * 2;
+        return [Math.cos(a) * 108, -52 + Math.sin(a) * 86];
+      }, 72);
+      addPath(headPts, { fill: "#f7d9b9", stroke: "#3a3532", width: 4.5, close: true });
+
+      // Vệt vằn nhẹ trên trán
+      [-26, 0, 26].forEach((dx, i) => {
+        const h = i === 1 ? 22 : 16;
+        addPath([[dx, -134], [dx, -134 + h]], { stroke: "#d99b6c", width: 5 });
+      });
+
+      // 6. Má hồng
+      addDot(-66, -34, 16, "rgba(244, 143, 177, 0.55)");
+      addDot(66, -34, 16, "rgba(244, 143, 177, 0.55)");
+
+      // 7. Mắt + ánh sáng
+      [-42, 42].forEach((x) => {
+        addDot(x, -56, 17, "#2b2d42");
+        addDot(x - 5, -62, 6, "#ffffff");
+        addDot(x + 6, -50, 3, "#ffffff");
+      });
+
+      // 8. Mũi hồng & miệng mèo "w"
+      addPath([[-10, -40], [10, -40], [0, -29]], { fill: "#f2849e", stroke: "#3a3532", width: 2.5, close: true });
+      const mouthL = sampleCurve((t) => [-20 * (1 - t), -29 + Math.sin(t * Math.PI) * 11], 16);
+      const mouthR = sampleCurve((t) => [20 * t, -29 + Math.sin(t * Math.PI) * 11], 16);
+      addPath(mouthL, { stroke: "#3a3532", width: 3.5 });
+      addPath(mouthR, { stroke: "#3a3532", width: 3.5 });
+
+      // 9. Râu mèo
+      [
+        [[-64, -42], [-136, -54]],
+        [[-64, -32], [-140, -32]],
+        [[-64, -22], [-132, -10]],
+        [[64, -42], [136, -54]],
+        [[64, -32], [140, -32]],
+        [[64, -22], [132, -10]]
+      ].forEach(([a, b]) => addPath([a, b], { stroke: "#5c534d", width: 3 }));
+
+      // 10. Chữ nhỏ xinh
+      addText("Meow ~", 0, -182, "#7a5c43", "bold 30px 'Comic Sans MS', cursive, sans-serif");
+
+      return strokes;
+    }
+
+    let animId = null;
+    let blinkTimer = 0;
+    let isBlinking = false;
+
+    function drawStaticScene(strokes, strokeIdx, segProgress) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      for (let i = 0; i <= strokeIdx && i < strokes.length; i++) {
+        const s = strokes[i];
+        const ratio = i < strokeIdx ? 1 : segProgress;
+
+        if (s.type === "circle") {
+          ctx.beginPath();
+          ctx.arc(CX + s.x, CY + s.y, s.r * ratio, 0, Math.PI * 2);
+          if (s.fill) { ctx.fillStyle = s.fill; ctx.fill(); }
+          if (s.stroke) { ctx.strokeStyle = s.stroke; ctx.lineWidth = s.width; ctx.stroke(); }
+          continue;
+        }
+
+        if (s.type === "text") {
+          ctx.save();
+          ctx.globalAlpha = ratio;
+          ctx.font = s.font;
+          ctx.textAlign = "center";
+          ctx.fillStyle = s.color;
+          ctx.fillText(s.text, CX + s.x, CY + s.y);
+          ctx.restore();
+          continue;
+        }
+
+        const pts = s.pts;
+        if (!pts || pts.length < 2) continue;
+
+        if (s.fill && ratio >= 1) {
+          ctx.beginPath();
+          ctx.moveTo(CX + pts[0][0], CY + pts[0][1]);
+          for (let j = 1; j < pts.length; j++) ctx.lineTo(CX + pts[j][0], CY + pts[j][1]);
+          if (s.close) ctx.closePath();
+          ctx.fillStyle = s.fill;
+          ctx.fill();
+        }
+
+        const maxCount = Math.max(2, Math.floor(pts.length * ratio));
+        ctx.beginPath();
+        ctx.moveTo(CX + pts[0][0], CY + pts[0][1]);
+        for (let j = 1; j < maxCount; j++) ctx.lineTo(CX + pts[j][0], CY + pts[j][1]);
+        if (s.close && ratio >= 1) ctx.closePath();
+        ctx.strokeStyle = s.stroke;
+        ctx.lineWidth = s.width;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.stroke();
+      }
+    }
+
+    function play() {
+      if (animId) cancelAnimationFrame(animId);
+      const strokes = buildStrokes();
+      let strokeIdx = 0;
+      let segProgress = 0;
+      let lastTime = performance.now();
+      let finished = false;
+      statusEl.textContent = "Đang vẽ...";
+
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        const speed = parseFloat(speedSel.value);
+
+        if (!finished) {
+          segProgress += dt * 1.45 * speed;
+          if (segProgress >= 1) {
+            drawStaticScene(strokes, strokeIdx, 1);
+            strokeIdx++;
+            segProgress = 0;
+            if (strokeIdx >= strokes.length) {
+              finished = true;
+              statusEl.textContent = "Xong!";
+            }
+          } else {
+            drawStaticScene(strokes, strokeIdx, segProgress);
+          }
+        } else {
+          // Hiệu ứng chớp mắt nhẹ sau khi vẽ xong
+          blinkTimer += dt;
+          if (blinkTimer > 2.8) { isBlinking = true; }
+          if (blinkTimer > 3.0) { isBlinking = false; blinkTimer = 0; }
+
+          drawStaticScene(strokes, strokes.length - 1, 1);
+          if (isBlinking) {
+            [-42, 42].forEach((x) => {
+              ctx.beginPath();
+              ctx.arc(CX + x, CY - 56, 18.5, 0, Math.PI * 2);
+              ctx.fillStyle = "#f7d9b9";
+              ctx.fill();
+              ctx.beginPath();
+              ctx.moveTo(CX + x - 14, CY - 56);
+              ctx.quadraticCurveTo(CX + x, CY - 48, CX + x + 14, CY - 56);
+              ctx.strokeStyle = "#3a3532";
+              ctx.lineWidth = 3.5;
+              ctx.stroke();
+            });
+          }
+        }
+
+        animId = requestAnimationFrame(loop);
+      }
+
+      animId = requestAnimationFrame(loop);
+    }
+
+    replayBtn.addEventListener("click", play);
+    speedSel.addEventListener("change", play);
+    play();
+  </script>
+</body>
+</html>
